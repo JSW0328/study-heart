@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>스터디 하트 — 시험 기간 대학생을 위한 멀티모달 정서 체크인 AI</title>
+  <meta name="description" content="웹캠 표정과 대화로 감정을 읽고, Gemini가 페르소나를 바꿔 공감하는 쉬는 시간 5분 정서 케어 웹앱 (한신대학교 감성컴퓨팅 기말 과제)" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💛</text></svg>" />
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gaegu:wght@400;700&display=swap" />
+  <link rel="stylesheet" href="assets/app.css" />
+</head>
+<body class="min-h-screen font-sans text-ink antialiased">
+  <a href="#main" class="skip-link">본문으로 건너뛰기</a>
+
+  <!-- ───────────── 머리말 ───────────── -->
+  <header class="mx-auto max-w-[1480px] px-4 pt-6 sm:px-6">
+    <div class="flex flex-wrap items-end justify-between gap-4">
+      <div>
+        <h1 class="font-hand text-5xl font-bold leading-none tracking-tight sm:text-6xl"><span class="marker-line">스터디 하트</span></h1>
+        <p class="mt-2 text-[15px] text-ink-soft">시험 기간, 쉬는 시간 5분에 쓰는 멀티모달 정서 체크인 AI — 표정과 말을 함께 읽고, AI가 말투를 바꿔 공감해요.</p>
+      </div>
+      <ul class="flex flex-wrap gap-2 text-[13px]" aria-label="안전 안내">
+        <li class="badge badge-ok" title="웹캠 영상은 이 브라우저 안에서만 분석하고 어디에도 보내거나 저장하지 않아요">🔒 얼굴 영상은 내 브라우저 안에서만 처리 (On-Device)</li>
+        <li class="badge badge-warn" title="이 앱은 감정 관리를 돕는 도구이며 의학적 진단이나 전문 상담을 대신하지 않아요">⚠️ 전문 상담을 대신하지 않아요</li>
+      </ul>
+    </div>
+
+    <!-- Gemini 설정 -->
+    <section class="settings mt-5" aria-labelledby="gemini-title">
+      <h2 id="gemini-title" class="sr-only">Gemini 연결 설정</h2>
+      <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <label for="apiKey" class="text-sm font-semibold">Gemini API 키</label>
+        <input id="apiKey" type="password" autocomplete="off" spellcheck="false" placeholder="AI Studio에서 받은 키 붙여넣기" class="field w-56 sm:w-64" />
+        <button id="btnSaveKey" class="btn btn-primary" type="button">저장</button>
+        <button id="btnDeleteKey" class="btn" type="button">삭제</button>
+        <label for="modelSelect" class="ml-1 text-sm font-semibold">모델</label>
+        <select id="modelSelect" class="field w-60"></select>
+        <label class="switch" title="끄면 Gemini를 부르지 않고 내장 응답만 써요">
+          <input id="geminiToggle" type="checkbox" />
+          <span class="switch-track" aria-hidden="true"></span>
+          <span class="text-sm font-semibold">Gemini 연동</span>
+        </label>
+        <button id="btnTestKey" class="btn" type="button">연결 테스트</button>
+        <span id="geminiStatus" class="status-pill" role="status">내장 응답 모드</span>
+        <span class="grow"></span>
+        <button id="btnCsv" class="btn" type="button">감정 로그 CSV 저장</button>
+        <button id="btnReset" class="btn btn-ghost" type="button">세션 초기화</button>
+      </div>
+      <p class="mt-2 text-[12.5px] text-ink-soft">키는 이 브라우저(localStorage)에만 저장되고 코드나 저장소에는 들어가지 않아요. 공용 PC에서는 쓰고 나서 <b>삭제</b>를 눌러 주세요. Gemini에는 표정 영상이 아니라 <b>글과 감정 수치만</b> 보내요.</p>
+    </section>
+
+    <!-- 쉬는 시간 5분 루틴 -->
+    <section class="routine mt-4" aria-labelledby="routine-title">
+      <div class="flex flex-wrap items-center gap-3">
+        <h2 id="routine-title" class="text-base font-bold">쉬는 시간 5분 루틴</h2>
+        <ol id="routineSteps" class="routine-steps">
+          <li data-step="checkin"><button type="button" id="btnCheckin"><span class="step-no">1</span>체크인<small>표정 기준 + 지금 기분</small></button></li>
+          <li data-step="chat"><button type="button" data-goto="chatPanel"><span class="step-no">2</span>대화<small>AI에게 털어놓기</small></button></li>
+          <li data-step="tool"><button type="button" data-goto="toolsPanel"><span class="step-no">3</span>정서 전환 도구<small>음악·호흡·시…</small></button></li>
+          <li data-step="checkout"><button type="button" id="btnCheckout"><span class="step-no">4</span>체크아웃<small>전후 비교</small></button></li>
+        </ol>
+        <div class="ml-auto flex items-center gap-2">
+          <span id="breakTimer" class="timer" aria-live="polite">05:00</span>
+          <button id="btnTimer" class="btn" type="button">타이머 시작</button>
+        </div>
+      </div>
+    </section>
+  </header>
+
+  <main id="main" class="mx-auto max-w-[1480px] px-4 pb-10 sm:px-6">
+
+    <!-- ───────────── 화면 1: 실시간 표정 인식 + 2D 정서 좌표 ───────────── -->
+    <div class="mt-5 grid gap-4 lg:grid-cols-12">
+      <!-- 표정 인식 -->
+      <section class="panel lg:col-span-4" aria-labelledby="face-title">
+        <div class="panel-head">
+          <h2 id="face-title">실시간 표정 인식</h2>
+          <span id="faceMode" class="tag">꺼짐</span>
+        </div>
+        <div class="video-box" id="videoBox">
+          <video id="video" playsinline muted class="mirror"></video>
+          <canvas id="overlay" class="mirror" width="640" height="480" aria-label="얼굴 랜드마크 오버레이"></canvas>
+          <canvas id="virtualFace" width="640" height="480" class="hidden" aria-label="시뮬레이션 가상 얼굴"></canvas>
+          <div class="video-empty" id="videoEmpty">
+            <p class="font-semibold">웹캠을 켜거나, 카메라가 없으면 시뮬레이션을 눌러 주세요.</p>
+            <p class="mt-1 text-[13px] opacity-80">웹캠 영상은 저장되지 않고 이 화면 안에서만 분석돼요.</p>
+          </div>
+          <div class="video-chips">
+            <span id="chipLandmarks" class="vchip">478 랜드마크</span>
+            <span id="chipFps" class="vchip">0 FPS</span>
+            <span id="chipCalib" class="vchip">기준선 없음</span>
+          </div>
+          <div class="video-state" aria-live="polite">
+            <span id="stateEmoji" class="text-3xl leading-none">🙂</span>
+            <div class="min-w-0">
+              <div class="text-[12px] opacity-80">지금 읽힌 감정 (1.5초 평균)</div>
+              <div id="stateName" class="text-lg font-bold">대기 중</div>
+            </div>
+            <div class="ml-auto text-right">
+              <div class="text-[12px] opacity-80">확률</div>
+              <div id="stateConf" class="num text-xl font-bold">–</div>
+            </div>
+          </div>
+        </div>
+        <div class="mt-3 flex flex-wrap gap-2">
+          <button id="btnWebcam" class="btn btn-primary" type="button">📷 웹캠 켜기</button>
+          <button id="btnSim" class="btn" type="button">🧪 시뮬레이션</button>
+          <button id="btnCalib" class="btn" type="button" title="2초 동안 편한 무표정을 유지하면 개인 기준선을 잡아요">😐 무표정 기준 잡기</button>
+        </div>
+        <p id="faceMsg" class="mt-2 min-h-[1.25rem] text-[13px] text-ink-soft" role="status"></p>
+        <div class="mt-2">
+          <p class="text-[13px] font-semibold">감정 프리셋 <span class="font-normal text-ink-soft">(누르면 시뮬레이션으로 바뀌어요)</span></p>
+          <div id="presetRow" class="preset-row mt-2"></div>
+        </div>
+        <details class="mt-3 text-[13px]">
+          <summary class="cursor-pointer font-semibold">인식 설정</summary>
+          <div class="mt-2 grid gap-3">
+            <label class="grid gap-1">표정 민감도 <span class="num" id="sensVal">1.0</span>
+              <input id="sens" type="range" min="0.5" max="2" step="0.1" value="1" />
+            </label>
+            <label class="grid gap-1">평활화 시간(감정을 몇 초 평균으로 볼지) <span class="num" id="smoothVal">1.5초</span>
+              <input id="smooth" type="range" min="0.5" max="3" step="0.25" value="1.5" />
+            </label>
+          </div>
+        </details>
+      </section>
+
+      <!-- 6감정 확률 + Blendshape -->
+      <section class="panel lg:col-span-4" aria-labelledby="prob-title">
+        <div class="panel-head">
+          <h2 id="prob-title">6감정 확률</h2>
+          <span class="tag">6-Class Softmax</span>
+        </div>
+        <p class="panel-desc">Blendshape 52종 중 13개 표정 특징에서 무표정 기준선을 뺀 변화량으로 점수를 내고, Softmax로 확률을 만들어요.</p>
+        <ul id="probList" class="prob-list mt-3"></ul>
+        <h3 class="mt-4 text-[13px] font-semibold">핵심 Blendshape 변화량 (Δ, 기준선 대비)</h3>
+        <div id="bsGrid" class="bs-grid mt-2"></div>
+      </section>
+
+      <!-- Russell 2D -->
+      <section class="panel lg:col-span-4" aria-labelledby="russell-title">
+        <div class="panel-head">
+          <h2 id="russell-title">Russell 2D 정서 좌표</h2>
+          <span id="quadTag" class="tag">–</span>
+        </div>
+        <p class="panel-desc">6감정 확률을 각 감정의 좌표로 가중 평균해 Valence(쾌–불쾌)와 Arousal(각성–이완)을 구해요. 꼬리선은 최근 6초의 이동 궤적이에요.</p>
+        <canvas id="russell" width="560" height="560" class="russell mt-2" aria-label="Russell 2차원 정서 평면"></canvas>
+        <div class="mt-3 grid grid-cols-2 gap-3 text-[13px]">
+          <div>
+            <div class="flex justify-between"><span>Valence (쾌)</span><b id="vVal" class="num">+0.00</b></div>
+            <div class="meter"><span id="vBar"></span></div>
+          </div>
+          <div>
+            <div class="flex justify-between"><span>Arousal (각성)</span><b id="aVal" class="num">+0.00</b></div>
+            <div class="meter"><span id="aBar"></span></div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- ───────────── 화면 2: 불일치 감지 + 공감 챗봇 ───────────── -->
+    <div class="mt-4 grid gap-4 lg:grid-cols-12">
+      <div class="grid gap-4 lg:col-span-7">
+        <!-- 언어-비언어 일치 -->
+        <section id="incongPanel" class="panel incong" data-state="unknown" aria-labelledby="incong-title">
+          <div class="flex flex-wrap items-start gap-3">
+            <div class="min-w-0 flex-1">
+              <h2 id="incong-title" class="text-[17px] font-bold">말과 표정: <span id="incongState">판단 보류</span></h2>
+              <p id="incongReason" class="mt-1 text-[13.5px] text-ink-soft">메시지를 보내면 글의 감정과 표정의 감정을 비교해요.</p>
+            </div>
+            <button id="btnIncongTest" class="btn btn-alert" type="button" title="슬픈 표정(시뮬레이션)으로 '나 완전 괜찮아, 아무렇지 않아'를 보내요">불일치 테스트</button>
+          </div>
+          <div class="incong-grid mt-3">
+            <div><div class="mini-label">글 감정 (감정 사전)</div><div id="incongText" class="num font-semibold">–</div><div id="incongWords" class="text-[12.5px] text-ink-soft">–</div></div>
+            <div><div class="mini-label">표정 감정 (1.5초 평균)</div><div id="incongFace" class="num font-semibold">–</div></div>
+            <div><div class="mini-label">Valence 차이</div><div id="incongGap" class="num font-semibold">–</div><div class="meter mt-1"><span id="incongGapBar"></span></div></div>
+          </div>
+        </section>
+
+        <!-- 챗봇 -->
+        <section id="chatPanel" class="panel" aria-labelledby="chat-title">
+          <div class="panel-head">
+            <h2 id="chat-title">AI 공감 대화</h2>
+            <span id="personaBadge" class="persona-badge">🫶 위로형</span>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 text-[13px]">
+            <label for="personaSelect" class="font-semibold">페르소나</label>
+            <select id="personaSelect" class="field py-1">
+              <option value="auto">자동 (정서 상태에 따라)</option>
+              <option value="comfort">위로형</option>
+              <option value="energize">활력 부여형</option>
+              <option value="coach">차분한 코칭형</option>
+            </select>
+            <span id="personaWhy" class="text-ink-soft"></span>
+          </div>
+          <div id="chatLog" class="chat-log mt-3" aria-live="polite" aria-label="대화 기록"></div>
+          <div id="chips" class="chips mt-2" aria-label="추천 발화"></div>
+          <form id="chatForm" class="mt-2 flex gap-2" autocomplete="off">
+            <label for="chatInput" class="sr-only">메시지</label>
+            <input id="chatInput" class="field flex-1" maxlength="400" placeholder="지금 느끼는 감정이나 이야기를 입력해 주세요" />
+            <button id="btnMic" class="btn mic" type="button" aria-pressed="false" title="음성 입력 (누를 때만 마이크가 켜져요)">🎙️ 음성</button>
+            <button class="btn btn-primary" type="submit">보내기</button>
+          </form>
+          <p id="micStatus" class="mt-1 min-h-[1.1rem] text-[12.5px] text-ink-soft" role="status"></p>
+        </section>
+      </div>
+
+      <div class="grid content-start gap-4 lg:col-span-5">
+        <!-- System Prompt 뷰어 -->
+        <section class="panel" aria-labelledby="prompt-title">
+          <div class="panel-head">
+            <h2 id="prompt-title">System Prompt 주입 뷰어</h2>
+            <span class="tag">Dynamic Context</span>
+          </div>
+          <p class="panel-desc">메시지를 보낼 때마다 아래 템플릿의 <mark class="inj inj-key">형광펜</mark> 자리에 실시간 정서 값이 들어가 Gemini에 전달돼요.</p>
+          <div class="mt-2 flex flex-wrap gap-2 text-[12.5px]" id="ctxVars"></div>
+          <pre id="promptView" class="prompt-view mt-2" tabindex="0" aria-label="현재 System Prompt"></pre>
+          <div class="mt-2 flex gap-2">
+            <button id="btnCopyPrompt" class="btn btn-sm" type="button">프롬프트 복사</button>
+            <span id="promptNote" class="self-center text-[12.5px] text-ink-soft"></span>
+          </div>
+        </section>
+
+        <!-- 자기 보고 -->
+        <section class="panel" aria-labelledby="self-title">
+          <div class="panel-head">
+            <h2 id="self-title">지금 내 기분은?</h2>
+            <span id="agreeTag" class="tag">일치 0/0</span>
+          </div>
+          <p class="panel-desc">내가 느끼는 감정을 직접 고르면, 표정 인식 결과와 나란히 기록해 정확도를 확인할 수 있어요.</p>
+          <div id="selfRow" class="preset-row mt-2"></div>
+          <ul id="selfList" class="self-list mt-3"></ul>
+        </section>
+      </div>
+    </div>
+
+    <!-- ───────────── 화면 3: 정서 전환 도구 + 타임라인 ───────────── -->
+    <section id="toolsPanel" class="panel mt-4" aria-labelledby="tools-title">
+      <div class="panel-head">
+        <h2 id="tools-title">정서 전환 도구</h2>
+        <span id="toolHint" class="tag">지금 감정에 맞춰 바뀌어요</span>
+      </div>
+      <div class="grid gap-4 lg:grid-cols-12">
+        <div class="lg:col-span-5">
+          <p class="mini-label">추천</p>
+          <div id="toolsRec" class="tool-grid mt-1"></div>
+          <p class="mini-label mt-3">생성</p>
+          <div id="toolsGen" class="tool-grid mt-1"></div>
+        </div>
+        <div class="lg:col-span-7">
+          <div id="toolOut" class="tool-out" aria-live="polite">
+            <p class="text-ink-soft">도구를 누르면 지금 감정(<b id="toolEmo">평온함</b>)에 맞춘 결과가 여기에 나와요.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="mt-4 grid gap-4 lg:grid-cols-12">
+      <section class="panel lg:col-span-8" aria-labelledby="timeline-title">
+        <div class="panel-head">
+          <h2 id="timeline-title">감정 타임라인</h2>
+          <div class="flex items-center gap-2">
+            <span id="logCount" class="tag">기록 0초</span>
+            <button id="btnClearTimeline" class="btn btn-sm btn-ghost" type="button">타임라인 지우기</button>
+          </div>
+        </div>
+        <p class="panel-desc">세션을 시작한 뒤 Valence·Arousal이 어떻게 바뀌었는지 보여 줘요. 점은 대화·도구 사용·체크인/아웃 시점이에요.</p>
+        <div class="timeline-box mt-2"><canvas id="timeline" aria-label="감정 변화 타임라인"></canvas></div>
+      </section>
+
+      <section class="panel lg:col-span-4" aria-labelledby="report-title">
+        <div class="panel-head">
+          <h2 id="report-title">체크아웃 리포트</h2>
+          <span id="reportTag" class="tag">체크인 전</span>
+        </div>
+        <div id="report" class="report">
+          <p class="text-ink-soft">루틴의 <b>체크인</b>으로 시작하고 <b>체크아웃</b>으로 마치면, 쉬는 시간 전후의 감정 변화를 비교해 드려요.</p>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="mx-auto max-w-[1480px] px-4 pb-10 text-[12.5px] text-ink-soft sm:px-6">
+    <div class="footer-box">
+      <p><b>힘든 마음이 오래 이어진다면</b> 혼자 견디지 말고 도움을 받아 주세요. 자살예방상담전화 <b>109</b>(24시간), SNS 상담 <a href="https://www.129.go.kr/109/etc/madlan" target="_blank" rel="noopener">마들랜</a>(24시간). 위급하면 112·119.</p>
+      <p class="mt-1">표정 인식은 조명·각도·개인차에 따라 틀릴 수 있는 <b>추정</b>이에요. 이 앱은 의학적 진단이나 전문 상담을 대신하지 않아요. 감정 로그는 이 탭(sessionStorage)에만 남고, 대화 내용은 저장하지 않아요.</p>
+      <p class="mt-1">한신대학교 감성컴퓨팅(오석희 교수) 기말 과제. 만든 사람: 조성웅(202378162). 사용 기술: MediaPipe Face Landmarker, Gemini API, Chart.js, Tailwind CSS, Web Speech API.</p>
+    </div>
+  </footer>
+
+  <!-- 컬러 테라피 전체 화면 -->
+  <div id="colorOverlay" class="color-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="colorTitle">
+    <div class="color-card">
+      <p id="colorTitle" class="font-hand text-4xl font-bold">1분 컬러 휴식</p>
+      <p id="colorName" class="mt-1 text-lg"></p>
+      <p class="mt-3 text-[15px]">화면의 색을 바라보며 천천히 숨 쉬어 보세요.</p>
+      <p id="colorCount" class="num mt-3 text-4xl font-bold">60</p>
+      <button id="btnColorClose" class="btn mt-4" type="button">그만하기 (Esc)</button>
+    </div>
+  </div>
+
+  <!-- 첫 방문 안내 -->
+  <dialog id="introDialog" class="dialog" aria-labelledby="introTitle">
+    <form method="dialog">
+      <h2 id="introTitle" class="font-hand text-4xl font-bold">스터디 하트에 온 걸 환영해요</h2>
+      <p class="mt-2">시험 공부 중 쉬는 시간 5분 동안, 표정과 말로 지금 감정을 확인하고 기분을 바꿔 보는 앱이에요.</p>
+      <ul class="intro-list mt-3">
+        <li><b>카메라:</b> 웹캠 영상은 이 브라우저 안에서만 분석해요. 영상과 사진은 저장하거나 보내지 않아요.</li>
+        <li><b>AI 대화:</b> Gemini 키를 넣으면 AI가 답하고, 없으면 내장 응답이 답해요. Gemini에는 글과 감정 수치만 보내요.</li>
+        <li><b>음성 입력:</b> 마이크 버튼을 누를 때만 켜져요. Chrome에서는 음성이 Google 서버로 보내져 글자로 바뀔 수 있어요.</li>
+        <li><b>한계:</b> 표정 인식은 추정이라 틀릴 수 있어요. 이 앱은 의학적 진단이나 전문 상담을 대신하지 않아요.</li>
+      </ul>
+      <label class="mt-3 flex items-start gap-2 text-[14px]"><input id="introAgree" type="checkbox" class="mt-1" /> 위 내용을 읽었고, 카메라 사용 방식을 이해했어요.</label>
+      <div class="mt-4 flex justify-end gap-2">
+        <button id="introStart" class="btn btn-primary" value="ok" disabled>시작하기</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- 음성 입력 안내 -->
+  <dialog id="micDialog" class="dialog" aria-labelledby="micTitle">
+    <form method="dialog">
+      <h2 id="micTitle" class="text-xl font-bold">음성 입력을 켤까요?</h2>
+      <p class="mt-2">마이크는 이 버튼을 누른 동안에만 켜져요. Chrome 같은 브라우저는 음성을 글자로 바꾸려고 <b>음성을 Google 서버로 보낼 수 있어요.</b> 바뀐 글은 입력창에만 들어가고, 보내기 전에 직접 확인할 수 있어요.</p>
+      <div class="mt-4 flex justify-end gap-2">
+        <button class="btn" value="no">취소</button>
+        <button class="btn btn-primary" value="yes">이해했어요, 켜기</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="vendor/chart.umd.min.js"></script>
+  <script src="js/emotion.js"></script>
+  <script src="js/lexicon.js"></script>
+  <script src="js/content.js"></script>
+  <script src="js/gemini.js"></script>
+  <script src="js/face.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
