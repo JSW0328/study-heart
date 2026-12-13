@@ -551,6 +551,7 @@
 
     const ctx = currentContext();
     const sys = G.fill(G.CHAT_TEMPLATE, ctx);
+    S.lastCtx = ctx;
     S.lastPromptAt = Date.now();
     renderPrompt(true);
     S.history.push({ role: 'user', parts: [{ text }] });
@@ -582,10 +583,11 @@
   function renderPrompt(force) {
     const view = $('promptView');
     if (!force && document.activeElement === view) return;
-    const ctx = currentContext();
+    // 메시지를 보낸 뒤에는 '실제로 Gemini에 보낸' 프롬프트를 고정해서 보여 준다
+    const ctx = S.lastCtx || currentContext();
     view.innerHTML = G.renderHTML(G.CHAT_TEMPLATE, ctx);
     $('ctxVars').innerHTML = G.KEY_VARS.map((k) => `<span class="var-chip"><code>${k}</code> = <b class="num">${esc(ctx[k])}</b></span>`).join('');
-    $('promptNote').textContent = S.lastPromptAt ? '마지막 전송 ' + clock(S.lastPromptAt) + ' · isIncongruent는 마지막 메시지 기준' : '아직 보낸 메시지가 없어요';
+    $('promptNote').textContent = S.lastPromptAt ? clock(S.lastPromptAt) + '에 마지막 메시지와 함께 실제로 보낸 프롬프트예요' : '아직 보낸 메시지가 없어 지금 상태로 미리 보여 줘요';
   }
 
   /* ───────────── 정서 전환 도구 ───────────── */
@@ -952,7 +954,7 @@
     if (!window.confirm('감정 기록, 대화, 루틴, 자기 보고를 모두 지울까요? (API 키는 그대로 남아요)')) return;
     ss.del(SS.log); ss.del(SS.base);
     S.t0 = Date.now(); S.log = { samples: [], events: [] }; S.selfReports = []; S.toolsUsed = []; S.chatUsers = [];
-    S.history = []; S.lastText = null; S.lastIncong = null; S.lastPromptAt = null; S.baseline = null; S.trail = [];
+    S.history = []; S.lastText = null; S.lastIncong = null; S.lastPromptAt = null; S.lastCtx = null; S.baseline = null; S.trail = [];
     S.routine = { checkin: null, chat: false, tool: false, checkout: null }; S.pendingSelf = null;
     stopTimer(false); $('breakTimer').textContent = '05:00'; $('breakTimer').classList.remove('is-over');
     if (chart) { chart.data.datasets.forEach((d) => { d.data = []; }); chart.update('none'); }
@@ -1007,7 +1009,7 @@
     $('btnCsv').addEventListener('click', exportCSV);
     $('btnReset').addEventListener('click', resetSession);
     $('btnClearTimeline').addEventListener('click', () => { if (chart) { chart.data.datasets.forEach((d) => { d.data = []; }); chart.update('none'); } });
-    $('btnCopyPrompt').addEventListener('click', () => copyText(G.fill(G.CHAT_TEMPLATE, currentContext()), $('btnCopyPrompt')));
+    $('btnCopyPrompt').addEventListener('click', () => copyText(G.fill(G.CHAT_TEMPLATE, S.lastCtx || currentContext()), $('btnCopyPrompt')));
     $('btnColorClose').addEventListener('click', () => stopColorRest(false));
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('colorOverlay').classList.contains('hidden')) stopColorRest(false); });
     window.addEventListener('beforeunload', saveLog);
