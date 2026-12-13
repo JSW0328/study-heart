@@ -40,13 +40,15 @@
   };
   const FEATURE_KEYS = Object.keys(FEATURES);
 
-  /* 6감정 점수 가중치 (FACS 근거 + 테스트로 조정) — 음수는 억제 */
+  /* 6감정 점수 가중치 (FACS 근거 + 실제 웹캠 테스트로 조정) — 음수는 억제
+   * 2026-12-13 노트북 테스트: 슬픔·불안이 약하게 잡힘 → MediaPipe의 mouthFrown·mouthStretch 값이
+   * 실제로 작게(0.1~0.3) 나오는 점을 반영해 가중치를 키우고, 슬픈 눈썹(browInnerUp)이 분노로 가지 않게 억제 */
   const WEIGHTS = {
     joy:      { smile: 1.0, cheekSquint: 0.35, eyeSquint: 0.1 },
     surprise: { eyeWide: 0.6, jawOpen: 0.5, browOuterUp: 0.35, browInnerUp: 0.2, smile: -0.5 },
-    anger:    { browDown: 0.9, noseSneer: 0.45, mouthPress: 0.35, eyeSquint: 0.15, smile: -0.5 },
-    anxiety:  { browInnerUp: 0.5, mouthStretch: 0.55, eyeWide: 0.3, mouthPress: 0.2, browDown: 0.15, smile: -0.5, jawOpen: -0.2 },
-    sadness:  { frown: 1.1, browInnerUp: 0.45, shrugLower: 0.35, smile: -0.6, eyeWide: -0.2, browOuterUp: -0.2 },
+    anger:    { browDown: 0.9, noseSneer: 0.45, mouthPress: 0.35, eyeSquint: 0.15, smile: -0.5, browInnerUp: -0.45 },
+    anxiety:  { browInnerUp: 0.6, mouthStretch: 1.5, eyeWide: 0.5, mouthPress: 0.3, browDown: 0.15, smile: -0.5, jawOpen: -0.35, frown: -0.3 },
+    sadness:  { frown: 2.4, browInnerUp: 0.7, shrugLower: 0.6, browDown: 0.15, smile: -0.6, eyeWide: -0.3, browOuterUp: -0.3, mouthStretch: -0.3 },
   };
   const CALM_BASE = 0.3;       // 평온함 = 뚜렷한 표정 변화가 없을 때의 기본 점수
   const DEFAULT_BETA = 10;     // Softmax 온도 역수(클수록 확률이 한쪽으로 몰림)
